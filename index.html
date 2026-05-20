@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FPS Zumbi 3D</title>
+
+<style>
+body{
+margin:0;
+overflow:hidden;
+font-family:Arial;
+background:black;
+}
+
+canvas{
+display:block;
+}
+
+/* HUD */
+
+#ui{
+position:absolute;
+bottom:20px;
+left:20px;
+color:white;
+font-size:22px;
+z-index:5;
+text-shadow:0 0 5px black;
+line-height:1.6;
+}
+
+#healthBar{
+width:240px;
+height:24px;
+border:2px solid white;
+background:#300;
+border-radius:12px;
+overflow:hidden;
+margin-bottom:10px;
+}
+
+#healthFill{
+width:100%;
+height:100%;
+background:#ff3333;
+transition:0.2s;
+}
+
+/* CROSSHAIR */
+
+#crosshair{
+position:absolute;
+top:50%;
+left:50%;
+width:18px;
+height:18px;
+margin-left:-9px;
+margin-top:-9px;
+pointer-events:none;
+z-index:20;
+}
+
+#crosshair::before,
+#crosshair::after{
+content:"";
+position:absolute;
+background:white;
+}
+
+#crosshair::before{
+width:18px;
+height:2px;
+top:8px;
+}
+
+#crosshair::after{
+width:2px;
+height:18px;
+left:8px;
+}
+
+/* GAME OVER */
+
+#msg{
+position:absolute;
+top:0;
+left:0;
+width:100%;
+height:100%;
+display:none;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+background:rgba(0,0,0,0.9);
+color:white;
+font-size:55px;
+z-index:100;
+}
+
+#msg button{
+margin-top:20px;
+padding:15px 35px;
+font-size:24px;
+border:none;
+border-radius:12px;
+cursor:pointer;
+}
+
+/* MENU */
+
+#startScreen{
+position:absolute;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:
+linear-gradient(
+to bottom,
+#1a1a1a,
+#000000
+);
+display:flex;
+flex-direction:column;
+justify-content:center;
+align-items:center;
+z-index:200;
+color:white;
+text-align:center;
+}
+
+#startScreen h1{
+font-size:72px;
+margin-bottom:20px;
+text-shadow:0 0 20px red;
+}
+
+#startScreen p{
+font-size:28px;
+line-height:1.8;
+margin-bottom:30px;
+}
+
+#startBtn{
+padding:18px 45px;
+font-size:28px;
+border:none;
+border-radius:14px;
+cursor:pointer;
+background:#cc0000;
+color:white;
+transition:0.2s;
+}
+
+#startBtn:hover{
+transform:scale(1.08);
+background:#ff0000;
+}
+</style>
+</head>
+<body>
+
+<!-- MENU -->
+<div id="startScreen">
+
+<h1>FPS ZUMBI 3D</h1>
+
+<p>
+WASD = Andar<br>
+Mouse = Olhar<br>
+ESPAÇO = Atirar
+</p>
+
+<button id="startBtn">
+INICIAR JOGO
+</button>
+
+</div>
+
+<!-- ÁUDIOS -->
+
+<audio id="bgMusic" loop>
+<source src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8c8e13b44.mp3?filename=action-sport-trailer-112122.mp3" type="audio/mpeg">
+</audio>
+
+<audio id="gunSound">
+<source src="https://cdn.pixabay.com/download/audio/2022/03/10/audio_c4bb5c4c39.mp3?filename=ak-47-assault-rifle-single-shot-114254.mp3" type="audio/mpeg">
+</audio>
+
+<!-- HUD -->
+
+<div id="ui">
+
+<div id="healthBar">
+<div id="healthFill"></div>
+</div>
+
+❤️ Vida:
+<span id="life">100</span><br>
+
+🟡 Munição:
+<span id="ammo">30</span><br>
+
+🧟 Rodada:
+<span id="wave">1</span><br>
+
+☠️ Zumbis:
+<span id="zombiesLeft">0</span>
+
+</div>
+
+<div id="crosshair"></div>
+
+<!-- GAME OVER -->
+
+<div id="msg">
+
+<div id="msgText"></div>
+
+<button onclick="location.reload()">
+Jogar Novamente
+</button>
+
+</div>
+
+<script type="module">
+
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160/build/three.module.js";
+
+/* MENU */
+
+const startScreen =
+document.getElementById(
+"startScreen"
+);
+
+const startBtn =
+document.getElementById(
+"startBtn"
+);
+
+let gameStarted = false;
+
+/* ÁUDIO */
+
+const bgMusic =
+document.getElementById(
+"bgMusic"
+);
+
+const gunSound =
+document.getElementById(
+"gunSound"
+);
+
+startBtn.onclick = ()=>{
+
+startScreen.style.display = "none";
+
+document.body.requestPointerLock();
+
+bgMusic.volume = 0.35;
+
+bgMusic.play();
+
+gameStarted = true;
+};
+
+/* CENA */
+
+const scene = new THREE.Scene();
+
+scene.background =
+new THREE.Color(0x87ceeb);
+
+scene.fog =
+new THREE.Fog(0x87ceeb,30,180);
+
+/* CAMERA */
+
+const camera =
+new THREE.PerspectiveCamera(
+75,
+window.innerWidth/window.innerHeight,
+0.1,
+1000
+);
+
+/* RENDER */
+
+const renderer =
+new THREE.WebGLRenderer({
+antialias:true
+});
+
+renderer.setSize(
+window.innerWidth,
+window.innerHeight
+);
+
+renderer.shadowMap.enabled = true;
+
+document.body.appendChild(
+renderer.domElement
+);
+
+/* LUZ */
+
+const light =
+new THREE.DirectionalLight(
+0xffffff,
+1.3
+);
+
+light.position.set(50,100,50);
+
+scene.add(light);
+
+scene.add(
+new THREE.AmbientLight(
+0xffffff,
+0.45
+));
+
+/* CHÃO */
+
+const ground = new THREE.Mesh(
+new THREE.PlaneGeometry(250,250),
+new THREE.MeshPhongMaterial({
+color:0x4b8b3b
+})
+);
+
+ground.rotation.x = -Math.PI/2;
+
+scene.add(ground);
+
+/* NUVENS */
+
+function createCloud(x,y,z){
+
+const cloud = new THREE.Group();
+
+for(let i=0;i<5;i++){
+
+const part = new THREE.Mesh(
+new THREE.SphereGeometry(
+Math.random()*3+2,
+16,
+16
+),
+new THREE.MeshPhongMaterial({
+color:0xffffff
+})
+);
+
+part.position.set(
+Math.random()*6,
+Math.random()*2,
+Math.random()*4
+);
+
+cloud.add(part);
+}
+
+cloud.position.set(x,y,z);
+
+scene.add(cloud);
+}
+
+for(let i=0;i<20;i++){
+
+createCloud(
+(Math.random()*300)-150,
+40+Math.random()*20,
+(Math.random()*300)-150
+);
+}
+
+/* CASAS */
+
+const colliders = [];
+
+function createHouse(x,z){
+
+const house = new THREE.Group();
+
+const wallMat =
+new THREE.MeshPhongMaterial({
+color:0xc2a07b
+});
+
+const parts = [
+
+[-5,2.5,0,0.5,5,10],
+[5,2.5,0,0.5,5,10],
+[0,2.5,5,10,5,0.5],
+[-3.2,2.5,-5,3.5,5,0.5],
+[3.2,2.5,-5,3.5,5,0.5]
+
+];
+
+parts.forEach(p=>{
+
+const wall = new THREE.Mesh(
+new THREE.BoxGeometry(
+p[3],p[4],p[5]
+),
+wallMat
+);
+
+wall.position.set(
+p[0],p[1],p[2]
+);
+
+house.add(wall);
+});
+
+const roof = new THREE.Mesh(
+new THREE.ConeGeometry(8,4,4),
+new THREE.MeshPhongMaterial({
+color:0x7a1f1f
+})
+);
+
+roof.position.y = 7;
+roof.rotation.y = Math.PI/4;
+
+house.add(roof);
+
+house.position.set(x,0,z);
+
+scene.add(house);
+
+colliders.push({
+x:x,
+z:z,
+size:7
+});
+}
+
+createHouse(25,-20);
+createHouse(-35,-40);
+createHouse(50,20);
+createHouse(-50,40);
+
+/* ÁRVORES */
+
+function createTree(x,z){
+
+const tree = new THREE.Group();
+
+const trunk = new THREE.Mesh(
+new THREE.CylinderGeometry(
+0.5,
+0.8,
+6,
+8
+),
+new THREE.MeshPhongMaterial({
+color:0x5b3a1e
+})
+);
+
+trunk.position.y = 3;
+
+const leaves = new THREE.Mesh(
+new THREE.ConeGeometry(3,8,12),
+new THREE.MeshPhongMaterial({
+color:0x1f7a2e
+})
+);
+
+leaves.position.y = 8;
+
+tree.add(trunk);
+tree.add(leaves);
+
+tree.position.set(x,0,z);
+
+scene.add(tree);
+}
+
+for(let i=0;i<40;i++){
+
+createTree(
+(Math.random()*220)-110,
+(Math.random()*220)-110
+);
+}
+
+/* ITENS */
+
+const ammoBoxes = [];
+const medkits = [];
+
+function createAmmoBox(x,z){
+
+const ammo = new THREE.Mesh(
+new THREE.BoxGeometry(1,1,1),
+new THREE.MeshPhongMaterial({
+color:0xFFD700
+})
+);
+
+ammo.position.set(x,0.5,z);
+
+scene.add(ammo);
+
+ammoBoxes.push(ammo);
+}
+
+function createMedkit(x,z){
+
+const med = new THREE.Mesh(
+new THREE.BoxGeometry(1.2,1.2,1.2),
+new THREE.MeshPhongMaterial({
+color:0xffffff
+})
+);
+
+med.position.set(x,0.6,z);
+
+scene.add(med);
+
+medkits.push(med);
+}
+
+for(let i=0;i<25;i++){
+
+createAmmoBox(
+(Math.random()*220)-110,
+(Math.random()*220)-110
+);
+}
+
+for(let i=0;i<18;i++){
+
+createMedkit(
+(Math.random()*220)-110,
+(Math.random()*220)-110
+);
+}
+
+/* PLAYER */
+
+const player = {
+x:-105,
+y:2,
+z:105,
+velX:0,
+velZ:0,
+yaw:0,
+pitch:0,
+radius:1
+};
+
+/* ARMA */
+
+const gun = new THREE.Group();
+
+const gunBody = new THREE.Mesh(
+new THREE.BoxGeometry(
+0.6,
+0.25,
+1.5
+),
+new THREE.MeshPhongMaterial({
+color:0x111111
+})
+);
+
+const barrel = new THREE.Mesh(
+new THREE.CylinderGeometry(
+0.03,
+0.03,
+1,
+12
+),
+new THREE.MeshPhongMaterial({
+color:0x555555
+})
+);
+
+barrel.rotation.x = Math.PI/2;
+barrel.position.z = -1;
+
+gun.add(gunBody);
+gun.add(barrel);
+
+gun.position.set(
+0.8,
+-0.55,
+-1.2
+);
+
+gun.rotation.y = Math.PI;
+
+camera.add(gun);
+
+scene.add(camera);
+
+/* INPUT */
+
+const keys = {};
+
+document.addEventListener(
+"keydown",
+e=>{
+
+keys[e.key.toLowerCase()] = true;
+
+if(e.code==="Space"){
+
+shoot();
+}
+});
+
+document.addEventListener(
+"keyup",
+e=>{
+
+keys[e.key.toLowerCase()] = false;
+});
+
+document.addEventListener(
+"mousemove",
+e=>{
+
+if(
+document.pointerLockElement===
+document.body
+){
+
+player.yaw -=
+e.movementX * 0.002;
+
+player.pitch -=
+e.movementY * 0.002;
+
+player.pitch = Math.max(
+-1.2,
+Math.min(1.2,player.pitch)
+);
+}
+});
+
+/* HUD */
+
+let lives = 100;
+let ammo = 30;
+let wave = 1;
+let zombiesToSpawn = 5;
+
+function updateHealth(){
+
+document.getElementById(
+"life"
+).textContent = lives;
+
+document.getElementById(
+"healthFill"
+).style.width =
+lives + "%";
+}
+
+function updateAmmo(){
+
+document.getElementById(
+"ammo"
+).textContent = ammo;
+}
+
+function updateWave(){
+
+document.getElementById(
+"wave"
+).textContent = wave;
+}
+
+function updateZombiesLeft(){
+
+document.getElementById(
+"zombiesLeft"
+).textContent =
+enemies.length;
+}
+
+/* BALAS */
+
+const bullets = [];
+
+function shoot(){
+
+if(ammo<=0)return;
+
+ammo--;
+
+updateAmmo();
+
+gunSound.currentTime = 0;
+
+gunSound.volume = 0.6;
+
+gunSound.play();
+
+const bullet = new THREE.Mesh(
+new THREE.CylinderGeometry(
+0.03,
+0.07,
+0.45,
+10
+),
+new THREE.MeshPhongMaterial({
+color:0xffee55,
+emissive:0xffcc44
+})
+);
+
+bullet.rotation.x = Math.PI/2;
+
+bullet.position.set(
+player.x,
+camera.position.y,
+player.z
+);
+
+const dir =
+new THREE.Vector3();
+
+camera.getWorldDirection(dir);
+
+bullet.userData.vel =
+dir.multiplyScalar(3);
+
+scene.add(bullet);
+
+bullets.push(bullet);
+}
+
+/* ZUMBIS */
+
+const enemies = [];
+
+function createZombie(x,z){
+
+const zombie = new THREE.Group();
+
+const body = new THREE.Mesh(
+new THREE.BoxGeometry(
+1,
+1.8,
+0.8
+),
+new THREE.MeshPhongMaterial({
+color:0x556b2f
+})
+);
+
+body.position.y = 1.8;
+
+const head = new THREE.Mesh(
+new THREE.SphereGeometry(
+0.45,
+24,
+24
+),
+new THREE.MeshPhongMaterial({
+color:0x88aa77
+})
+);
+
+head.position.y = 3.1;
+
+zombie.add(body);
+zombie.add(head);
+
+const hitbox = new THREE.Mesh(
+new THREE.BoxGeometry(
+1.8,
+3.8,
+1.8
+),
+new THREE.MeshBasicMaterial({
+transparent:true,
+opacity:0
+})
+);
+
+hitbox.position.y = 1.9;
+
+zombie.add(hitbox);
+
+zombie.position.set(x,0,z);
+
+zombie.userData = {
+health:100,
+hitbox:hitbox
+};
+
+scene.add(zombie);
+
+enemies.push(zombie);
+
+updateZombiesLeft();
+}
+
+/* WAVES */
+
+function spawnWave(){
+
+updateWave();
+
+for(
+let i=0;
+i<zombiesToSpawn;
+i++
+){
+
+createZombie(
+(Math.random()*25)-12,
+(Math.random()*25)-12
+);
+}
+}
+
+spawnWave();
+
+/* GAME OVER */
+
+function endGame(text){
+
+document.getElementById(
+"msg"
+).style.display = "flex";
+
+document.getElementById(
+"msgText"
+).innerHTML = text;
+}
+
+/* COLISÃO */
+
+function checkCollision(x,z,radius){
+
+for(const c of colliders){
+
+const dx = x-c.x;
+const dz = z-c.z;
+
+const dist =
+Math.sqrt(dx*dx + dz*dz);
+
+if(dist < c.size + radius){
+
+return true;
+}
+}
+
+return false;
+}
+
+/* LOOP */
+
+function animate(){
+
+requestAnimationFrame(animate);
+
+if(!gameStarted){
+
+renderer.render(scene,camera);
+
+return;
+}
+
+const speed = 0.02;
+
+const forward =
+new THREE.Vector3(
+-Math.sin(player.yaw),
+0,
+-Math.cos(player.yaw)
+);
+
+const right =
+new THREE.Vector3(
+Math.cos(player.yaw),
+0,
+-Math.sin(player.yaw)
+);
+
+if(keys["w"]){
+
+player.velX += forward.x*speed;
+player.velZ += forward.z*speed;
+}
+
+if(keys["s"]){
+
+player.velX -= forward.x*speed;
+player.velZ -= forward.z*speed;
+}
+
+if(keys["a"]){
+
+player.velX -= right.x*speed;
+player.velZ -= right.z*speed;
+}
+
+if(keys["d"]){
+
+player.velX += right.x*speed;
+player.velZ += right.z*speed;
+}
+
+player.velX *= 0.88;
+player.velZ *= 0.88;
+
+const nextX =
+player.x + player.velX;
+
+const nextZ =
+player.z + player.velZ;
+
+if(!checkCollision(
+nextX,
+player.z,
+player.radius
+)){
+
+player.x = nextX;
+}
+
+if(!checkCollision(
+player.x,
+nextZ,
+player.radius
+)){
+
+player.z = nextZ;
+}
+
+camera.position.set(
+player.x,
+player.y,
+player.z
+);
+
+camera.rotation.order =
+"YXZ";
+
+camera.rotation.y =
+player.yaw;
+
+camera.rotation.x =
+player.pitch;
+
+/* BALAS */
+
+for(
+let i=bullets.length-1;
+i>=0;
+i--
+){
+
+const bullet = bullets[i];
+
+bullet.position.add(
+bullet.userData.vel
+);
+
+if(
+bullet.position.length() > 300
+){
+
+scene.remove(bullet);
+
+bullets.splice(i,1);
+
+continue;
+}
+
+for(
+let j=enemies.length-1;
+j>=0;
+j--
+){
+
+const enemy = enemies[j];
+
+const enemyBox =
+new THREE.Box3().setFromObject(
+enemy.userData.hitbox
+);
+
+const bulletBox =
+new THREE.Box3().setFromObject(
+bullet
+);
+
+if(
+enemyBox.intersectsBox(
+bulletBox
+)
+){
+
+enemy.userData.health -= 20;
+
+scene.remove(bullet);
+
+bullets.splice(i,1);
+
+if(enemy.userData.health <= 0){
+
+scene.remove(enemy);
+
+enemies.splice(j,1);
+
+updateZombiesLeft();
+
+if(enemies.length <= 0){
+
+wave++;
+
+if(wave > 10){
+
+endGame(
+"VOCÊ SOBREVIVEU!"
+);
+
+return;
+}
+
+zombiesToSpawn += 3;
+
+spawnWave();
+}
+}
+
+break;
+}
+}
+}
+
+/* ZUMBIS */
+
+enemies.forEach(enemy=>{
+
+const dir =
+new THREE.Vector3(
+player.x-enemy.position.x,
+0,
+player.z-enemy.position.z
+);
+
+enemy.lookAt(
+player.x,
+enemy.position.y,
+player.z
+);
+
+dir.normalize();
+
+const zombieSpeed =
+0.02 + (wave * 0.004);
+
+enemy.position.x +=
+dir.x * zombieSpeed;
+
+enemy.position.z +=
+dir.z * zombieSpeed;
+
+const dist =
+enemy.position.distanceTo(
+new THREE.Vector3(
+player.x,
+0,
+player.z
+)
+);
+
+if(dist < 1.5){
+
+lives -= (5 + wave);
+
+updateHealth();
+
+enemy.position.x +=
+(Math.random()-0.5)*4;
+
+enemy.position.z +=
+(Math.random()-0.5)*4;
+
+if(lives <= 0){
+
+endGame("GAME OVER");
+}
+}
+});
+
+/* PEGAR MUNIÇÃO */
+
+for(
+let i=ammoBoxes.length-1;
+i>=0;
+i--
+){
+
+const box = ammoBoxes[i];
+
+const dist =
+box.position.distanceTo(
+new THREE.Vector3(
+player.x,
+0.5,
+player.z
+)
+);
+
+if(dist < 2){
+
+ammo += 30;
+
+updateAmmo();
+
+scene.remove(box);
+
+ammoBoxes.splice(i,1);
+}
+}
+
+/* KIT MÉDICO */
+
+for(
+let i=medkits.length-1;
+i>=0;
+i--
+){
+
+const med = medkits[i];
+
+const dist =
+med.position.distanceTo(
+new THREE.Vector3(
+player.x,
+0.5,
+player.z
+)
+);
+
+if(dist < 2){
+
+lives += 25;
+
+if(lives > 100){
+
+lives = 100;
+}
+
+updateHealth();
+
+scene.remove(med);
+
+medkits.splice(i,1);
+}
+}
+
+renderer.render(scene,camera);
+}
+
+updateHealth();
+updateAmmo();
+updateWave();
+updateZombiesLeft();
+
+animate();
+
+window.addEventListener(
+"resize",
+()=>{
+
+camera.aspect =
+window.innerWidth/
+window.innerHeight;
+
+camera.updateProjectionMatrix();
+
+renderer.setSize(
+window.innerWidth,
+window.innerHeight
+);
+});
+
+</script>
+</body>
+</html>
